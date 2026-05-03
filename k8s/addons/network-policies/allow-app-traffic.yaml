@@ -1,0 +1,60 @@
+################################################################################
+# Scoped allow rules — Application Gateway -> patient-lookup pods on port 80,
+# patient-lookup pods -> 443 to Key Vault private-endpoint subnet,
+# patient-lookup pods -> 1433 to Azure SQL service tag (egress).
+################################################################################
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-agw-ingress
+  namespace: patient-lookup
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: patient-lookup
+  policyTypes:
+    - Ingress
+  ingress:
+    # AGW backend connections originate from the AGW subnet (10.50.1.0/24).
+    - from:
+        - ipBlock:
+            cidr: 10.50.1.0/24
+      ports:
+        - port: 80
+          protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-egress-keyvault-and-sql
+  namespace: patient-lookup
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: patient-lookup
+  policyTypes:
+    - Egress
+  egress:
+    # Key Vault private endpoint subnet
+    - to:
+        - ipBlock:
+            cidr: 10.50.4.0/24
+      ports:
+        - port: 443
+          protocol: TCP
+    # Azure SQL via Microsoft service tag (NetworkPolicy doesn't natively
+    # support service tags — Calico GlobalNetworkPolicy does. This is the
+    # closest portable equivalent — narrow to your real SQL FQDN's IP range.)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - port: 1433
+          protocol: TCP
+        - port: 443
+          protocol: TCP

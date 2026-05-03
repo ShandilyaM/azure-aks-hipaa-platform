@@ -1,0 +1,134 @@
+################################################################################
+# Kured — Kubernetes reboot daemon. When the node OS package manager flags
+# `/var/run/reboot-required`, kured cordons + drains + reboots that node within
+# the configured maintenance window. Required for unattended OS patching, which
+# itself is required for HIPAA 164.308(a)(5)(ii)(B) Protection from malicious
+# software (timely patching).
+#
+# Source: https://kured.dev/
+################################################################################
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kured
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    data-classification: internal
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kured
+  namespace: kured
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kured
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "delete", "get"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["daemonsets"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kured
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kured
+subjects:
+  - kind: ServiceAccount
+    name: kured
+    namespace: kured
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kured
+  namespace: kured
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "create", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: kured
+  namespace: kured
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: kured
+subjects:
+  - kind: ServiceAccount
+    name: kured
+    namespace: kured
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kured
+  namespace: kured
+  labels:
+    app.kubernetes.io/name: kured
+    app.kubernetes.io/part-of: hipaa-platform
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kured
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kured
+    spec:
+      serviceAccountName: kured
+      tolerations:
+        - operator: Exists
+      hostPID: true
+      restartPolicy: Always
+      priorityClassName: system-node-critical
+      containers:
+        - name: kured
+          image: ghcr.io/kubereboot/kured:1.16.2
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          command:
+            - /usr/bin/kured
+            - --reboot-days=sat,sun
+            - --start-time=02:00
+            - --end-time=06:00
+            - --time-zone=UTC
+            - --reboot-sentinel=/var/run/reboot-required
+            - --period=1h
+            - --notify-url=
+            - --slack-channel=
+            - --message-template-drain=Draining %s for OS patching
+            - --message-template-reboot=Rebooting %s for OS patching
+          volumeMounts:
+            - name: hostroot
+              mountPath: /var/run
+              readOnly: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: hostroot
+          hostPath:
+            path: /var/run

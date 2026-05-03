@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: patient-lookup
+  labels:
+    name: patient-lookup
+    # Pod Security Standards — admission controller will enforce 'restricted'
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+    # Required by the custom Azure Policy 'require-data-classification'
+    data-classification: phi-eligible
+    environment: dev
+    owner: platform-eng
+  annotations:
+    description: "Sample healthcare workload namespace. No real PHI."
+    contact: "platform-oncall@example.com"

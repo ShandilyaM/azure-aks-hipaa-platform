@@ -1,0 +1,75 @@
+name: policy-check
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'terraform/modules/policy/**'
+      - 'bicep/**'
+      - '.github/workflows/policy-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  policy-whatif:
+    name: Azure Policy what-if + Bicep what-if
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: az login (federated)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: install bicep
+        run: az bicep install
+
+      - name: bicep lint
+        run: |
+          az bicep lint --file bicep/main.bicep
+          az bicep lint --file bicep/network.bicep
+
+      - name: bicep what-if (network module)
+        env:
+          POLICY_RG: ${{ secrets.POLICY_TEST_RG }}
+        run: |
+          if [ -z "$POLICY_RG" ]; then
+            echo "POLICY_TEST_RG not configured — skipping live what-if."
+            exit 0
+          fi
+          az deployment group what-if \
+            --resource-group "$POLICY_RG" \
+            --template-file bicep/main.bicep \
+            --parameters bicep/parameters/dev.bicepparam \
+            --result-format FullResourcePayloads
+
+      - name: list policy compliance for assignments
+        env:
+          POLICY_RG: ${{ secrets.POLICY_TEST_RG }}
+        run: |
+          if [ -z "$POLICY_RG" ]; then
+            echo "POLICY_TEST_RG not configured — skipping compliance summary."
+            exit 0
+          fi
+          az policy state summarize \
+            --resource-group "$POLICY_RG" \
+            --output table || true
+
+      - name: scan for forbidden policy effects
+        run: |
+          # Guardrail — block PRs that disable HIPAA-relevant policy effects.
+          if grep -RE 'effect\s*=\s*"disabled"' terraform/modules/policy/ ; then
+            echo "::error::A policy effect was changed to 'disabled'. Confirm with security-eng before merging."
+            exit 1
+          fi

@@ -1,0 +1,26 @@
+################################################################################
+# Copy to backend.tf to use Azure Storage as the Terraform remote backend.
+# Storage account + container must exist beforehand:
+#
+#   RG=rg-tfstate
+#   SA=sttfstateshndlya001
+#   az group create -n $RG -l westus3
+#   az storage account create -n $SA -g $RG -l westus3 \
+#     --sku Standard_GRS --kind StorageV2 \
+#     --min-tls-version TLS1_2 \
+#     --allow-blob-public-access false \
+#     --encryption-services blob
+#   az storage container create --account-name $SA --name tfstate \
+#     --auth-mode login
+#
+################################################################################
+
+terraform {
+  backend "azurerm" {
+    resource_group_name  = "rg-tfstate"
+    storage_account_name = "sttfstateshndlya001"
+    container_name       = "tfstate"
+    key                  = "azure-aks-hipaa-platform/dev.tfstate"
+    use_azuread_auth     = true
+  }
+}

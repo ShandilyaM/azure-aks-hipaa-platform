@@ -1,0 +1,49 @@
+################################################################################
+# Diagnostic Pod that proves Workload Identity + CSI driver are wired correctly.
+# Run before deploying the real workload:
+#   kubectl exec -n patient-lookup csi-test -- ls /mnt/secrets
+# Expect: db-connection, api-signing-key
+################################################################################
+apiVersion: v1
+kind: Pod
+metadata:
+  name: csi-test
+  namespace: patient-lookup
+  labels:
+    azure.workload.identity/use: "true"
+spec:
+  serviceAccountName: patient-lookup
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: mcr.microsoft.com/cbl-mariner/busybox:2.0
+      command: ["sleep", "3600"]
+      volumeMounts:
+        - name: secrets-store
+          mountPath: /mnt/secrets
+          readOnly: true
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          cpu: 50m
+          memory: 64Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+  volumes:
+    - name: secrets-store
+      csi:
+        driver: secrets-store.csi.k8s.io
+        readOnly: true
+        volumeAttributes:
+          secretProviderClass: patient-lookup-kv

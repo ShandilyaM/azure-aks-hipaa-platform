@@ -1,0 +1,88 @@
+# Helm values for Falco (Helm chart: falcosecurity/falco)
+#
+#   helm repo add falcosecurity https://falcosecurity.github.io/charts
+#   helm upgrade --install falco falcosecurity/falco \
+#     --namespace falco --create-namespace \
+#     -f k8s/addons/falco-values.yaml
+#
+# Falco provides runtime threat detection — an indispensable companion to
+# Defender for Containers because Defender's coverage is primarily image-scan
+# and posture-management; Falco watches the syscall stream live.
+
+driver:
+  kind: modern_ebpf
+
+falco:
+  json_output: true
+  json_include_output_property: true
+  log_stderr: true
+  log_syslog: false
+  log_level: info
+  priority: notice
+  buffered_outputs: false
+  syscall_event_drops:
+    actions:
+      - log
+      - alert
+    rate: 0.03333
+    max_burst: 10
+
+falcosidekick:
+  enabled: true
+  webui:
+    enabled: false
+  config:
+    azuremonitorlogs:
+      workspaceid: "REPLACE_WITH_LOG_ANALYTICS_WORKSPACE_ID"
+      sharedkey: "REPLACE_WITH_PRIMARY_SHARED_KEY"
+      minimumpriority: "notice"
+
+# Custom rules to flag PHI-relevant signals.
+customRules:
+  hipaa-rules.yaml: |-
+    - rule: Read sensitive file untrusted
+      desc: An attempt to read sensitive HIPAA-relevant files by an untrusted process
+      condition: >
+        open_read and
+        (fd.name startswith /mnt/secrets or fd.name startswith /var/run/secrets)
+        and not proc.name in (app, busybox, sh)
+      output: >
+        Sensitive file read by untrusted process
+        (user=%user.name file=%fd.name proc=%proc.name container=%container.name image=%container.image.repository)
+      priority: WARNING
+      tags: [hipaa, secrets, filesystem]
+
+    - rule: Outbound from PHI namespace to unexpected destination
+      desc: Pod in patient-lookup namespace dialed an unexpected egress IP
+      condition: >
+        outbound and
+        k8s.ns.name = "patient-lookup" and
+        not (fd.sip in (cluster_subnets) or fd.sip in (azure_metadata_ips))
+      output: >
+        Unexpected egress from PHI namespace
+        (pod=%k8s.pod.name dst=%fd.sip:%fd.sport proc=%proc.name)
+      priority: WARNING
+      tags: [hipaa, network, egress]
+
+    - rule: Privilege escalation attempt
+      desc: Attempt to gain privileged shell from inside a pod
+      condition: >
+        spawned_process and
+        proc.name in (sudo, su, doas) and
+        k8s.ns.name = "patient-lookup"
+      output: >
+        Privilege escalation attempt inside PHI workload
+        (user=%user.name cmd=%proc.cmdline pod=%k8s.pod.name)
+      priority: CRITICAL
+      tags: [hipaa, privilege-escalation]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+tolerations:
+  - operator: Exists

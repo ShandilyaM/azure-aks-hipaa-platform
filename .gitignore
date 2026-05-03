@@ -1,0 +1,58 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.binary
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# Local provider config — NEVER commit
+terraform/backend.tf
+terraform/terraform.tfvars
+terraform/*.auto.tfvars
+
+# Bicep
+bicep/**/*.json
+!bicep/parameters/*.bicepparam
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Secrets — belt + suspenders
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+kubeconfig
+kubeconfig.*
+*.kubeconfig
+
+# CI artefacts
+plan.out
+plan.json
+*.log
+coverage/
+node_modules/
+
+# Helm
+charts/*.tgz
+
+# Python (for any utility scripts)
+__pycache__/
+*.pyc
+.venv/
+venv/

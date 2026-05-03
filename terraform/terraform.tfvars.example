@@ -1,0 +1,42 @@
+################################################################################
+# Copy to terraform.tfvars and edit. Do NOT commit terraform.tfvars.
+################################################################################
+
+prefix      = "shndlya"
+environment = "dev"
+region      = "westus3"
+
+kubernetes_version = "1.30"
+
+# Sizing
+node_size_system    = "Standard_D2s_v5"
+node_size_user      = "Standard_D4s_v5"
+node_count_system   = 2
+node_count_user_min = 2
+node_count_user_max = 6
+
+# Retention. For prod HIPAA, ratchet up and pair with archive tier.
+log_retention_days = 90
+
+# RESTRICT THIS in prod. Use your office egress, VPN range, or Front Door's service tag.
+allowed_ip_ranges = ["0.0.0.0/0"]
+
+# Empty in dev = caller is the only admin. In prod, set to AAD group object IDs.
+admin_group_object_ids = []
+
+# Private cluster. Set to false only if you have no jumpbox / VPN / peered access.
+private_cluster_enabled = true
+
+# Defender for Containers. ~$7/vCPU/month.
+enable_defender = true
+
+vnet_address_space = "10.50.0.0/16"
+
+tags = {
+  project             = "azure-aks-hipaa-platform"
+  owner               = "platform-eng"
+  cost-center         = "shared-services"
+  data-classification = "phi-eligible"
+  managed-by          = "terraform"
+  repo                = "github.com/ShandilyaM/azure-aks-hipaa-platform"
+}
